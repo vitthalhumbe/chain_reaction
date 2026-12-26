@@ -1,0 +1,24 @@
+{
+  "id": "00000000-0000-4000-8000-000000000012",
+  "name": "B and C",
+  "source_agents": ["procurement"],
+  "rationale": "Cover the missing 100 daily kits from day 3.",
+  "actions": [
+    {
+      "type": "purchase_material",
+      "supplier_id": "00000000-0000-4000-8000-000000000004",
+      "material_id": "00000000-0000-4000-8000-000000000002",
+      "quantity_per_day": 80,
+      "start_day": 1,
+      "end_day": 5
+    },
+    {
+      "type": "purchase_material",
+      "supplier_id": "00000000-0000-4000-8000-000000000005",
+      "material_id": "00000000-0000-4000-8000-000000000002",
+      "quantity_per_day": 20,
+      "start_day": 1,
+      "end_day": 5
+    }
+  ]
+}

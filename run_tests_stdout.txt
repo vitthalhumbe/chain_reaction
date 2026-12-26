@@ -1,0 +1,50 @@
+PASS  imports ok
+PASS  Baseline: 700 fulfilled
+PASS  Baseline: 35000000 revenue
+PASS  Baseline: 0 emergency cost
+PASS  Baseline: 0 backlog
+PASS  Baseline: 100% fulfillment
+PASS  Baseline: 6000000 normal procurement cost
+PASS  No recovery: 200 fulfilled
+PASS  No recovery: 28.57% fulfillment
+PASS  No recovery: 10000000 revenue
+PASS  No recovery: 500 backlog
+PASS  No recovery: production pattern 100,100,0,0,0,0,0
+PASS  B only: 600 fulfilled
+PASS  B only: 85.71% fulfillment
+PASS  B only: 30000000 revenue
+PASS  B only: 4800000 emergency cost
+PASS  B only: 100 backlog
+PASS  B+C: 700 fulfilled
+PASS  B+C: 100% fulfillment
+PASS  B+C: 35000000 revenue
+PASS  B+C: 6300000 emergency cost
+PASS  B+C: 200000 remaining budget
+PASS  B+C: 0 backlog
+PASS  B+C: last day cumulative committed=6300000
+PASS  B+C: day7 emergency_procurement_cost_minor=0
+PASS  B+C: arrivals start day 3
+PASS  B+C: input immutability
+PASS  B+C: idempotent
+PASS  Validation: 6299999 budget ? BUDGET_EXCEEDED
+PASS  Validation: 6300000 budget ? feasible
+PASS  Validation: unavailable supplier ? UNAVAILABLE_SUPPLIER
+PASS  Validation: unknown supplier_id ? INVALID_ID
+PASS  Validation: wrong material for supplier ? INVALID_ID
+PASS  Validation: B qty=81 > cap 80 ? CAPACITY_EXCEEDED
+PASS  Validation: B end_day=6 arrives day 8 > horizon ? INVALID_WINDOW
+PASS  Validation: overlapping production caps ? CONFLICTING_ACTIONS
+PASS  Validation: storage_limit=100 with 200 opening stock ? STORAGE_EXCEEDED
+PASS  Validation: once order demand counted once
+PASS  Validation: two factories ? UNSUPPORTED_CONFIGURATION
+PASS  Validation: edge lead_time override ? UNSUPPORTED_CONFIGURATION
+PASS  Ranking: higher fulfilled ranks first
+PASS  Ranking: lower emergency cost wins on fulfilled tie
+PASS  Ranking: ascending UUID tiebreak
+PASS  Ranking: infeasible after feasible
+PASS  Ranking: does not mutate inputs
+PASS  Ranking: B+C (700) beats B-only (600)
+PASS  Ranking: impossible budget candidate ? rank=None
+
+============================================================
+TOTAL: 47 passed, 0 failed out of 47 tests

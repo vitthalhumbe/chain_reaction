@@ -1,0 +1,139 @@
+{
+  "id": "00000000-0000-4000-8000-000000000011",
+  "name": "Synthetic furniture shutdown",
+  "business_id": "00000000-0000-4000-8000-000000000001",
+  "business_version": 1,
+  "status": "draft",
+  "selected_strategy_id": null,
+  "created_at": "2026-01-01T00:00:00Z",
+  "updated_at": "2026-01-01T00:00:00Z",
+  "disruption": {
+    "type": "supplier_shutdown",
+    "target_id": "00000000-0000-4000-8000-000000000003",
+    "start_day": 1,
+    "duration_days": 7,
+    "severity": 1,
+    "multiplier": null
+  },
+  "business_snapshot": {
+    "business": {
+      "id": "00000000-0000-4000-8000-000000000001",
+      "name": "Synthetic furniture",
+      "template_id": null,
+      "horizon_days": 7,
+      "currency": "INR",
+      "emergency_budget_minor": 6500000,
+      "objective": {},
+      "constraints": {},
+      "version": 1,
+      "created_at": "2026-01-01T00:00:00Z",
+      "updated_at": "2026-01-01T00:00:00Z"
+    },
+    "materials": [
+      {
+        "id": "00000000-0000-4000-8000-000000000002",
+        "business_id": "00000000-0000-4000-8000-000000000001",
+        "name": "Wood",
+        "unit": "kit"
+      }
+    ],
+    "suppliers": [
+      {
+        "id": "00000000-0000-4000-8000-000000000003",
+        "business_id": "00000000-0000-4000-8000-000000000001",
+        "name": "A",
+        "material_id": "00000000-0000-4000-8000-000000000002",
+        "capacity_per_day": 100,
+        "unit_cost_minor": 10000,
+        "lead_time_days": 1,
+        "is_available": true,
+        "is_active": true
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000004",
+        "business_id": "00000000-0000-4000-8000-000000000001",
+        "name": "B",
+        "material_id": "00000000-0000-4000-8000-000000000002",
+        "capacity_per_day": 80,
+        "unit_cost_minor": 12000,
+        "lead_time_days": 2,
+        "is_available": true,
+        "is_active": false
+      },
+      {
+        "id": "00000000-0000-4000-8000-000000000005",
+        "business_id": "00000000-0000-4000-8000-000000000001",
+        "name": "C",
+        "material_id": "00000000-0000-4000-8000-000000000002",
+        "capacity_per_day": 20,
+        "unit_cost_minor": 15000,
+        "lead_time_days": 2,
+        "is_available": true,
+        "is_active": false
+      }
+    ],
+    "products": [
+      {
+        "id": "00000000-0000-4000-8000-000000000006",
+        "business_id": "00000000-0000-4000-8000-000000000001",
+        "name": "Chair",
+        "selling_price_minor": 50000
+      }
+    ],
+    "product_materials": [
+      {
+        "business_id": "00000000-0000-4000-8000-000000000001",
+        "product_id": "00000000-0000-4000-8000-000000000006",
+        "material_id": "00000000-0000-4000-8000-000000000002",
+        "units_required": 1
+      }
+    ],
+    "factories": [
+      {
+        "id": "00000000-0000-4000-8000-000000000007",
+        "business_id": "00000000-0000-4000-8000-000000000001",
+        "name": "Plant",
+        "product_id": "00000000-0000-4000-8000-000000000006",
+        "capacity_per_day": 100,
+        "operating_cost_minor": 0
+      }
+    ],
+    "warehouses": [
+      {
+        "id": "00000000-0000-4000-8000-000000000008",
+        "business_id": "00000000-0000-4000-8000-000000000001",
+        "name": "Depot",
+        "storage_limit": null
+      }
+    ],
+    "raw_inventory": [
+      {
+        "business_id": "00000000-0000-4000-8000-000000000001",
+        "warehouse_id": "00000000-0000-4000-8000-000000000008",
+        "material_id": "00000000-0000-4000-8000-000000000002",
+        "quantity": 200
+      }
+    ],
+    "finished_inventory": [
+      {
+        "business_id": "00000000-0000-4000-8000-000000000001",
+        "warehouse_id": "00000000-0000-4000-8000-000000000008",
+        "product_id": "00000000-0000-4000-8000-000000000006",
+        "quantity": 0
+      }
+    ],
+    "orders": [
+      {
+        "id": "00000000-0000-4000-8000-000000000009",
+        "business_id": "00000000-0000-4000-8000-000000000001",
+        "name": "Retail",
+        "product_id": "00000000-0000-4000-8000-000000000006",
+        "quantity": 100,
+        "demand_type": "daily",
+        "due_day": null,
+        "priority": 1
+      }
+    ],
+    "connections": []
+  }
+}

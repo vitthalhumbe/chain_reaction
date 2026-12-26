@@ -1,0 +1,4 @@
+  File "<string>", line 1
+    import sys; sys.path.insert(0,'c:\Users\HIMANSHU\OneDrive\Desktop\chain_reaction'); import pytest; sys.exit(pytest.main(['-v','c:\Users\HIMANSHU\OneDrive\Desktop\chain_reaction/tests/simulation','--tb=short']))
+                                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+SyntaxError: (unicode error) 'unicodeescape' codec can't decode bytes in position 2-3: truncated \UXXXXXXXX escape
