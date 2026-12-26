@@ -81,8 +81,16 @@ def register(data: Credentials, request: Request, response: Response, tasks: Bac
     return account
 
 
+async def limit_login(data: Credentials, request: Request):
+    state = request.app.state
+    retry = state.limits.retry_after(("login", digest(data.email.lower())), state.settings.auth_per_minute)
+    if retry:
+        raise HTTPException(429, "Too many requests", headers={"Retry-After": str(retry)})
+    return data
+
+
 @router.post("/login")
-def login(data: Credentials, request: Request, response: Response) -> Account:
+def login(request: Request, response: Response, data: Credentials = Depends(limit_login)) -> Account:
     with connect(request.app.state.database) as db:
         row = db.execute("""
             SELECT u.id AS user_id, u.email, u.email_verified, u.password_hash, w.id AS workspace_id

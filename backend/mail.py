@@ -1,4 +1,3 @@
-import logging
 import os
 import smtplib
 import ssl
@@ -6,7 +5,6 @@ import time
 from email.message import EmailMessage
 from uuid import uuid4
 
-logger = logging.getLogger("chainreaction")
 
 
 def deliver(settings, email, purpose, token, minutes):
@@ -30,8 +28,11 @@ def deliver(settings, email, purpose, token, minutes):
         raise RuntimeError("Local email delivery disabled")
     settings.outbox.mkdir(mode=0o700, parents=True, exist_ok=True)
     for old in settings.outbox.glob("chainreaction-*.eml"):
-        if old.stat().st_mtime < time.time() - 86400:
-            old.unlink(missing_ok=True)
+        try:
+            if old.stat().st_mtime < time.time() - 86400:
+                old.unlink(missing_ok=True)
+        except FileNotFoundError:
+            continue
     path = settings.outbox / f"chainreaction-{time.time_ns()}-{uuid4().hex}.eml"
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as file:
         file.write(message.as_bytes())

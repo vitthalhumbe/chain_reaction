@@ -34,8 +34,12 @@ async def http_error(request, exc):
 
 
 async def invalid_request(request, exc: RequestValidationError):
-    details = [{"field": ".".join(map(str, e["loc"])), "reason": e["type"]}
-               for e in exc.errors()[:20]]
+    details = []
+    for issue in exc.errors()[:20]:
+        location = issue["loc"]
+        if issue["type"] == "extra_forbidden":
+            location = location[:-1]  # Unknown keys can themselves contain sensitive data.
+        details.append({"field": ".".join(map(str, location)), "reason": issue["type"]})
     return error(request.scope, 422, "Invalid request", details)
 
 
@@ -64,7 +68,7 @@ def check_request(scope, headers, settings):
     host = headers.get("host", "").lower()
     if host != urlsplit(settings.app_origin).netloc.lower():
         raise HTTPException(400, "Invalid host")
-    if origin and origin not in settings.origins:
+    if len(headers.getlist("origin")) > 1 or (origin is not None and origin not in settings.origins):
         raise HTTPException(403, "Untrusted origin")
     if method not in ("GET", "HEAD", "OPTIONS"):
         if not origin and headers.get("sec-fetch-site") in ("cross-site", "same-site"):
@@ -109,6 +113,7 @@ class Security:
         headers = Headers(scope=scope)
         started = time.monotonic()
         status = None
+        response = None
         size = 0
 
         async def limited_receive():
@@ -159,6 +164,6 @@ class Security:
         finally:
             route = getattr(scope.get("route"), "path", "unmatched")
             logger.info("request_id=%s method=%s route=%s status=%s duration_ms=%.1f",
-                        request_id, scope["method"], route, status or response.status_code,
+                        request_id, scope["method"], route, status or (response.status_code if response else 499),
                         (time.monotonic() - started) * 1000)
         await response(scope, receive, secure_send)
