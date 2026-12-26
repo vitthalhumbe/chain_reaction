@@ -17,6 +17,10 @@ class Settings(BaseModel):
     max_body_bytes: int = Field(default=262144, ge=1024, le=2097152)
     requests_per_minute: int = Field(default=240, ge=1, le=5000)
     auth_per_minute: int = Field(default=10, ge=1, le=100)
+    job_queue_size: int = Field(default=3, ge=0, le=20)
+    job_timeout_seconds: int = Field(default=180, ge=1, le=900)
+    job_event_limit: int = Field(default=250, ge=1, le=1000)
+    sse_heartbeat_seconds: int = Field(default=15, ge=1, le=60)
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     smtp_host: str = ""
     smtp_port: int = Field(default=587, ge=1, le=65535)

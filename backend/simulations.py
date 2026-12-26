@@ -103,7 +103,7 @@ def get_simulation(request: Request, owner: Owner, simulation_id: UUID) -> Simul
 @router.patch("/simulations/{simulation_id}")
 def update_simulation(request: Request, owner: Owner, simulation_id: UUID, data: SimulationPatch) -> Simulation:
     with owned_simulation(request, owner, simulation_id, write=True) as (db, row):
-        if row["status"] != "draft":
+        if row["status"] != "draft" or has_active_simulation(db, owner.workspace_id, row["business_id"], row["id"]):
             raise HTTPException(409, "Only drafts can be edited")
         disruption = row["disruption_json"]
         if "disruption" in data.model_fields_set:

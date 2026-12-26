@@ -50,3 +50,47 @@ Run one Uvicorn worker bound to loopback behind HTTPS Nginx. Preserve the public
 ## Errors
 
 Errors return an error object with code, message, details and request_id. The same ID is in X-Request-ID. Validation details contain field and reason. Use the ID to correlate failures with server logs.
+
+## Background recovery and live updates
+
+Run exactly one Uvicorn worker per SQLite database. The worker runs one asynchronous job at a time, in submission order. Defaults allow three waiting jobs, one outstanding job per workspace, 180 seconds per running handler, 250 progress events per run, and 15 seconds between idle heartbeats. Adjust JOB_QUEUE_SIZE, JOB_TIMEOUT_SECONDS, JOB_EVENT_LIMIT and SSE_HEARTBEAT_SECONDS before startup.
+
+All endpoints below use /api/v1 and the same authenticated session as business CRUD.
+
+| Method and path | Behavior |
+| --- | --- |
+| POST /simulations/{simulation_id}/recovery-runs | Returns 202 with run_id, status and events_url. The default live mode needs an injected handler. |
+| GET /recovery-runs/{run_id} | Poll for status, last_sequence, iteration_count and failure details. |
+| GET /recovery-runs/{run_id}/events | Receive server-sent events in sequence order. |
+| POST /recovery-runs/{run_id}/cancel | Cancel an active or queued run. A terminal run returns 409. |
+
+In development, append `?mode=check` to the POST URL to decode a real saved snapshot and report entity counts. This does not run AI, compute results or change simulation status. Check mode is disabled in production. Without a live handler, live submissions return 503. Duplicate active submissions for a scenario return 409. Queue saturation and workspace limits return 429.
+
+### Frontend connection
+
+Use the returned events_url immediately after submission. Every event has a named event type. Parse event.data as JSON for run_id, sequence_number, timestamp, event_type, message, agent_name and payload. Each stream has its own integer IDs starting at 1. Close EventSource on run_completed, run_failed or run_cancelled. The browser can resume using Last-Event-ID. For a new connection after reload, append `?after=12` to start after sequence 12. The header takes precedence. A fully consumed terminal stream returns 204. Poll the status endpoint if streaming fails.
+
+```js
+const source = new EventSource(run.events_url, { withCredentials: true })
+for (const type of [
+  "run_queued", "run_started", "snapshot_checked", "agent_started", "agent_completed",
+  "tool_started", "tool_completed", "iteration_started", "iteration_completed",
+  "strategy_proposed", "validation_failed", "simulation_completed", "strategy_ranked",
+  "run_completed", "run_failed", "run_cancelled"
+]) {
+  source.addEventListener(type, event => {
+    renderUpdate(JSON.parse(event.data))
+    if (["run_completed", "run_failed", "run_cancelled"].includes(type)) source.close()
+  })
+}
+```
+
+The backend permits up to three streams per workspace and 32 total. Disconnecting does not cancel a job. Replay uses the SQLite event log in batches of 32. History is removed with its parent simulation. Nginx should disable buffering and caching for the event route and use a read timeout longer than the heartbeat interval.
+
+### Teammate integration
+
+Pass an async adapter as `create_app(settings, runner=adapter)` in backend/main.py when the orchestration module is available. The signature is `async def adapter(context: RecoveryContext, emit) -> None`. The context includes run_id and the saved Simulation with business snapshot and disruption. The adapter owns obtaining any required engine results and storing final outputs before returning. The worker does not interpret a return value as a strategy or result.
+
+Call `await emit(event_type="tool_completed", agent_name="procurement", message="Checked supplier capacity", payload={"count": 2})` for public progress. See schemas/recovery.py for accepted event names. Never include secrets, private reasoning or raw provider responses. The service owns lifecycle events, IDs and timestamps. Each progress payload is limited to 8 KiB of serialized JSON. The fourth iteration_started event fails the run.
+
+Keep work cancellable. Await network calls with provider timeouts, propagate cancellation, and avoid blocking the event loop. Job deadlines are cooperative. A server shutdown or restart marks unfinished work failed with INTERRUPTED instead of repeating external calls. The queue, timeout and SSE tests use local handlers without calling Groq.
