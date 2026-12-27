@@ -1,11 +1,12 @@
 import logging
 from contextlib import asynccontextmanager
+from threading import BoundedSemaphore
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
-from backend import auth, bom, businesses, entities, inventory, recovery, simulations
+from backend import auth, bom, businesses, entities, inventory, recovery, execution, simulations
 from backend.jobs import Jobs, Runner
 from backend.config import load_settings
 from backend.database.connection import initialize
@@ -33,12 +34,13 @@ def create_app(settings, *, runner: Runner | None = None):
                   openapi_url=None if settings.production else "/openapi.json")
     app.state.settings = settings
     app.state.runner = runner
+    app.state.simulation_slot = BoundedSemaphore(1)
     app.state.database = settings.database_path
     app.state.limits = Limits()
     app.add_middleware(Security)
     app.add_exception_handler(HTTPException, http_error)
     app.add_exception_handler(RequestValidationError, invalid_request)
-    for module in (auth, businesses, entities, bom, inventory, recovery, simulations):
+    for module in (auth, businesses, entities, bom, inventory, recovery, execution, simulations):
         app.include_router(module.router, prefix="/api/v1")
 
     @app.get("/api/v1/health")

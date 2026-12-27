@@ -9,7 +9,7 @@ from backend.database.activity import has_active_simulation
 from backend.database.connection import connect
 from backend.entities import Store, TABLES
 from schemas.entities import Order
-from schemas.simulation import BusinessSnapshot, Disruption, Simulation, SimulationCreate, SimulationPatch, SimulationSummary
+from schemas.simulation import BusinessSnapshot, ScenarioDisruption, Simulation, SimulationCreate, SimulationPatch, SimulationSummary
 
 router = APIRouter(tags=["Simulations"])
 
@@ -38,10 +38,11 @@ def disruption_json(twin, disruption):
         return None
     targets = {"supplier_shutdown": twin.suppliers, "factory_breakdown": twin.factories,
                "demand_surge": twin.orders}
-    if not any(item.id == disruption.target_id for item in targets[disruption.type]):
-        raise HTTPException(422, "Target not found in this business snapshot")
-    if disruption.start_day + disruption.duration_days - 1 > twin.business.horizon_days:
-        raise HTTPException(422, "Disruption exceeds simulation horizon")
+    for event in [disruption, *disruption.additional]:
+        if not any(item.id == event.target_id for item in targets[event.type]):
+            raise HTTPException(422, "Target not found in this business snapshot")
+        if event.start_day + event.duration_days - 1 > twin.business.horizon_days:
+            raise HTTPException(422, "Disruption exceeds simulation horizon")
     return disruption.model_dump_json()
 
 
@@ -49,7 +50,7 @@ def decode(row):
     fields = dict(row)
     from_json = fields.pop("disruption_json")
     if from_json:
-        fields["disruption"] = Disruption.model_validate_json(from_json)
+        fields["disruption"] = ScenarioDisruption.model_validate_json(from_json)
     if "business_snapshot_json" not in fields:
         return SimulationSummary(**fields)
     twin = BusinessSnapshot.model_validate_json(fields.pop("business_snapshot_json"))

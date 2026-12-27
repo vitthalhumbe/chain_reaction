@@ -2,7 +2,7 @@
 Deterministic day-loop simulation engine.
 
 Rules implemented (from Simulator.md):
- - One-based days, single factory/warehouse/product topology.
+ - One-based days, multiple factories and products and warehouses.
  - Normal active+available supplier policy: place order each day if
    arrival (day + lead_time) is within the horizon.  These are normal cost.
  - Explicit purchase_material actions are emergency commitments.
@@ -23,8 +23,9 @@ from collections import defaultdict
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, localcontext
 from uuid import UUID
 
+from backend.simulation.warehouses import Warehouses
 from schemas.results import DailyResult, Issue, Metrics, SimulationResult
-from schemas.simulation import BusinessSnapshot, Disruption
+from schemas.simulation import BusinessSnapshot, Disruption, ScenarioDisruption
 from schemas.strategy import PurchaseMaterial, SetProductionCap, AllocateInventory, Strategy
 
 
@@ -51,18 +52,9 @@ def _str(uid: UUID) -> str:
 
 
 def _validate_snapshot(snap: BusinessSnapshot) -> list[Issue]:
-    """Lightweight topology check for MVP single-path constraint."""
+    """Validate the full network before scheduling."""
     issues: list[Issue] = []
-    if len(snap.factories) != 1:
-        issues.append(Issue(code="UNSUPPORTED_CONFIGURATION", field="factories",
-                            message="MVP supports exactly one factory."))
-    if len(snap.warehouses) != 1:
-        issues.append(Issue(code="UNSUPPORTED_CONFIGURATION", field="warehouses",
-                            message="MVP supports exactly one warehouse."))
-    if len(snap.products) != 1:
-        issues.append(Issue(code="UNSUPPORTED_CONFIGURATION", field="products",
-                            message="MVP supports exactly one product."))
-    for field in ("materials", "product_materials", "orders"):
+    for field in ("warehouses", "materials", "products", "factories", "product_materials", "orders"):
         if not getattr(snap, field):
             issues.append(Issue(code="UNSUPPORTED_CONFIGURATION", field=field,
                                 message=f"Missing required snapshot data: {field}."))
@@ -83,6 +75,15 @@ def _validate_snapshot(snap: BusinessSnapshot) -> list[Issue]:
                 if value is not None and value not in ids[parent]:
                     issues.append(Issue(code="INVALID_ID", field=f"{group}.{index}.{key}",
                                         message=f"Unknown {key} in snapshot."))
+    recipes = {item.product_id for item in snap.product_materials}
+    manufactured = {factory.product_id for factory in snap.factories}
+    for product in snap.products:
+        if product.id not in recipes and snap.product_materials:
+            issues.append(Issue(code="UNSUPPORTED_CONFIGURATION", field="product_materials",
+                                message=f"Add a bill of materials for {product.name}."))
+        if product.id not in manufactured and snap.factories:
+            issues.append(Issue(code="UNSUPPORTED_CONFIGURATION", field="factories",
+                                message=f"Assign a factory to {product.name}."))
     for group, keys in (("product_materials", ("product_id", "material_id")),
                         ("raw_inventory", ("warehouse_id", "material_id")),
                         ("finished_inventory", ("warehouse_id", "product_id"))):
@@ -233,9 +234,34 @@ def _validate_disruption(snap: BusinessSnapshot, disruption: Disruption) -> list
 # Core simulation
 # ---------------------------------------------------------------------------
 
+def _produce(stock, lines, recipes, capacities, pid, needed, production, accessible=None):
+    cost = 0
+    for factory in lines[pid]:
+        if not needed:
+            break
+        destinations = stock.route("factory", factory.id, pid)
+        if accessible is not None:
+            destinations = [w for w in destinations if w in accessible]
+        units = stock.manufacture(factory, pid, recipes[pid],
+                                  min(needed, capacities[factory.id]), destinations)
+        capacities[factory.id] -= units
+        needed -= units
+        cost += units * factory.operating_cost_minor
+        production[pid] += units
+    return cost
+
+
+def _totals(stock):
+    totals = defaultdict(int)
+    for location in stock.values():
+        for item, qty in location.items():
+            totals[item] += qty
+    return {item: qty for item, qty in totals.items() if qty}
+
+
 def simulate(
     business: BusinessSnapshot,
-    disruption: Disruption | None = None,
+    disruption: Disruption | list[Disruption] | None = None,
     strategy: Strategy | None = None,
 ) -> SimulationResult:
     """
@@ -249,7 +275,6 @@ def simulate(
     strat = copy.deepcopy(strategy)
 
     assumptions: list[str] = []
-    validation_errors: list[Issue] = []
 
     # --- snapshot topology check ---
     topo_issues = _validate_snapshot(snap)
@@ -258,11 +283,24 @@ def simulate(
                                 assumptions=assumptions)
 
     # --- disruption validation ---
-    if dis is not None:
-        d_issues = _validate_disruption(snap, dis)
-        if d_issues:
-            return SimulationResult(is_feasible=False, validation_errors=d_issues,
-                                    assumptions=assumptions)
+    events = dis if isinstance(dis, list) else [dis] if dis else []
+    effects = {"supplier_shutdown": {}, "factory_breakdown": {}, "demand_surge": {}}
+    for primary in events:
+        additional = primary.additional if isinstance(primary, ScenarioDisruption) else []
+        for event in [primary, *additional]:
+            issues = _validate_disruption(snap, event)
+            if issues:
+                return SimulationResult(is_feasible=False, validation_errors=issues)
+            # Overlapping events on the same entity use the strongest effect.
+            schedule = effects[event.type]
+            factor = Decimal(str(event.multiplier if event.type == "demand_surge" else event.severity))
+            for day in range(event.start_day, event.start_day + event.duration_days):
+                key = str(event.target_id), day
+                schedule[key] = max(schedule.get(key, 0), factor)
+
+    def reduced(kind, entity_id, day, capacity):
+        severity = effects[kind].get((entity_id, day))
+        return _scaled(capacity, 1 - severity, ROUND_FLOOR) if severity else capacity
 
     # --- action validation ---
     horizon = snap.business.horizon_days
@@ -273,58 +311,24 @@ def simulate(
                                     assumptions=assumptions)
 
     # --- build indexes ---
-    factory = snap.factories[0]
-    warehouse = snap.warehouses[0]
-    product = snap.products[0]
-    pid = _str(product.id)
-
-    suppliers_by_id = {_str(s.id): s for s in snap.suppliers}
-
-    # BOM: material_id -> units_required
-    bom: dict[str, int] = {}
+    stock = Warehouses(snap)
+    opening_error = stock.opening_error()
+    if opening_error:
+        return SimulationResult(is_feasible=False, validation_errors=[opening_error])
+    products = {str(product.id): product for product in snap.products}
+    suppliers_by_id = {str(s.id): s for s in snap.suppliers}
+    recipes = defaultdict(dict)
     for item in snap.product_materials:
-        if _str(item.product_id) == pid:
-            bom[_str(item.material_id)] = item.units_required
+        recipes[str(item.product_id)][str(item.material_id)] = item.units_required
+    lines = defaultdict(list)
+    for factory in sorted(snap.factories, key=lambda f: (f.operating_cost_minor, f.id)):
+        lines[str(factory.product_id)].append(factory)
 
     orders_by_id = {_str(o.id): o for o in snap.orders}
 
-    # Initial inventory (mutable copies)
-    raw_stock: dict[str, int] = defaultdict(int)
-    for ri in snap.raw_inventory:
-        raw_stock[_str(ri.material_id)] += ri.quantity
-
-    finished_stock: dict[str, int] = defaultdict(int)
-    for fi in snap.finished_inventory:
-        finished_stock[_str(fi.product_id)] += fi.quantity
-
-    # --- pre-compute disruption affected-day sets ---
-    shutdown_days: set[int] = set()   # days supplier is shut down
-    shutdown_supplier_id: str | None = None
-    breakdown_days: set[int] = set()
-    surge_order_id: str | None = None
-    surge_multiplier = Decimal(1)
-    shutdown_factor = breakdown_factor = Decimal(1)
-    surge_days: set[int] = set()
-
-    if dis is not None:
-        start = dis.start_day
-        end = dis.start_day + dis.duration_days - 1
-        affected = set(range(start, end + 1))
-        if dis.type == "supplier_shutdown":
-            shutdown_supplier_id = _str(dis.target_id)
-            shutdown_days = affected
-            shutdown_factor = 1 - Decimal(str(dis.severity))
-        elif dis.type == "factory_breakdown":
-            breakdown_days = affected
-            breakdown_factor = 1 - Decimal(str(dis.severity))
-        elif dis.type == "demand_surge":
-            surge_order_id = _str(dis.target_id)
-            surge_multiplier = Decimal(str(dis.multiplier))
-            surge_days = affected
-
     # --- pre-compute strategy overrides ---
     # production caps per factory per day
-    prod_cap_by_day: dict[int, int] = {}  # day -> cap (applies to our single factory)
+    prod_cap_by_day: dict[tuple[UUID, int], int] = {}
     # priority overrides per order per day
     priority_override: dict[str, dict[int, int]] = defaultdict(dict)  # order_id -> day -> priority
     # Keep original indices so even identical purchase actions have distinct issue paths.
@@ -336,7 +340,7 @@ def simulate(
                     purchases.append((d, index, action))
             elif isinstance(action, SetProductionCap):
                 for d in range(action.start_day, action.end_day + 1):
-                    prod_cap_by_day[d] = action.daily_cap
+                    prod_cap_by_day[action.factory_id, d] = action.daily_cap
             elif isinstance(action, AllocateInventory):
                 for d in range(action.start_day, action.end_day + 1):
                     priority_override[_str(action.order_id)][d] = action.priority
@@ -353,14 +357,9 @@ def simulate(
             arrival = order_day + sup.lead_time_days
             if arrival > horizon:
                 continue
-            # On shutdown days, effective capacity is floor(cap * (1-severity))
-            if sid == shutdown_supplier_id and order_day in shutdown_days:
-                eff = _scaled(sup.capacity_per_day, shutdown_factor, ROUND_FLOOR)
-                if eff <= 0:
-                    continue
-                qty = eff
-            else:
-                qty = sup.capacity_per_day
+            qty = reduced("supplier_shutdown", sid, order_day, sup.capacity_per_day)
+            if not qty:
+                continue
             normal_schedule[(order_day, sid)] = qty
 
     # Pre-compute normal procurement cost (booked at order placement)
@@ -369,10 +368,10 @@ def simulate(
         sup = suppliers_by_id[sid]
         normal_cost_by_day[order_day] += qty * sup.unit_cost_minor
 
-    arrivals_by_day: dict[int, dict[str, int]] = defaultdict(lambda: defaultdict(int))
+    shipments = defaultdict(lambda: defaultdict(int))
     for (order_day, sid), qty in normal_schedule.items():
         sup = suppliers_by_id[sid]
-        arrivals_by_day[order_day + sup.lead_time_days][_str(sup.material_id)] += qty
+        shipments[order_day + sup.lead_time_days][sid] += qty
 
     budget = snap.business.emergency_budget_minor
     percent = Decimal(str(snap.business.constraints.get(BUDGET_LIMIT, 100)))
@@ -383,9 +382,7 @@ def simulate(
     for day, index, action in sorted(purchases, key=lambda entry: entry[:2]):
         sid = _str(action.supplier_id)
         sup = suppliers_by_id[sid]
-        capacity = sup.capacity_per_day
-        if sid == shutdown_supplier_id and day in shutdown_days:
-            capacity = _scaled(capacity, shutdown_factor, ROUND_FLOOR)
+        capacity = reduced("supplier_shutdown", sid, day, sup.capacity_per_day)
         combined[day, sid] += action.quantity_per_day
         cost = action.quantity_per_day * sup.unit_cost_minor
         total_emergency_committed += cost
@@ -399,11 +396,15 @@ def simulate(
             )
             return SimulationResult(is_feasible=False, validation_errors=[issue])
         emergency_cost_by_day[day] += cost
-        arrivals_by_day[day + sup.lead_time_days][_str(action.material_id)] += action.quantity_per_day
+        shipments[day + sup.lead_time_days][sid] += action.quantity_per_day
 
     # Preserve the creation day of each demand batch, including partially served batches.
     pending: list[tuple[int, str, int]] = []
     pending_demand: dict[str, int] = defaultdict(int)
+    # Preserve make-to-stock for an unrestricted single-product network.
+    make_to_stock = len(products) == 1 and not any(
+        role == "order" for role, _, _ in stock.routes
+    )
     # --- day loop ---
     daily_results: list[DailyResult] = []
     cumulative_emergency_committed = 0
@@ -417,71 +418,14 @@ def simulate(
 
     for day in range(1, horizon + 1):
         # ---- 1. Arrivals ----
-        day_arrivals: dict[str, int] = dict(arrivals_by_day.get(day, {}))
-        for mid, qty in day_arrivals.items():
-            raw_stock[mid] += qty
+        day_arrivals = defaultdict(int)
+        for sid, quantity in shipments[day].items():
+            day_arrivals[str(suppliers_by_id[sid].material_id)] += quantity
+        error = stock.receive(shipments[day], suppliers_by_id, day)
+        if error:
+            return SimulationResult(is_feasible=False, validation_errors=[error])
 
-        # ---- 2. Warehouse capacity check after raw arrivals ----
-        if warehouse.storage_limit is not None:
-            total_stored = sum(raw_stock.values()) + sum(finished_stock.values())
-            if total_stored > warehouse.storage_limit:
-                validation_errors.append(Issue(
-                    code="STORAGE_EXCEEDED",
-                    field="warehouse.storage_limit",
-                    message=f"Warehouse capacity exceeded on day {day}.",
-                    day=day,
-                ))
-                return SimulationResult(is_feasible=False, validation_errors=validation_errors,
-                                        assumptions=assumptions)
-
-        # ---- 3. Production ----
-        # Effective factory capacity
-        if dis is not None and dis.type == "factory_breakdown" and day in breakdown_days:
-            eff_factory_cap = _scaled(factory.capacity_per_day, breakdown_factor, ROUND_FLOOR)
-        else:
-            eff_factory_cap = factory.capacity_per_day
-
-        # Strategy production cap
-        if day in prod_cap_by_day:
-            eff_factory_cap = min(eff_factory_cap, prod_cap_by_day[day])
-
-        # BOM constraint: how many units can we make from available raw stock
-        bom_cap = eff_factory_cap
-        for mid, units_req in bom.items():
-            available = raw_stock.get(mid, 0)
-            if units_req > 0:
-                bom_cap = min(bom_cap, available // units_req)
-
-        produced = max(0, bom_cap)
-
-        # Consume materials
-        for mid, units_req in bom.items():
-            raw_stock[mid] = raw_stock.get(mid, 0) - produced * units_req
-            if raw_stock[mid] < 0:
-                # Should never happen given the floor calc above
-                validation_errors.append(Issue(
-                    code="INSUFFICIENT_STOCK", field=f"raw_inventory.{mid}",
-                    message=f"Negative raw inventory on day {day}.", day=day,
-                ))
-                return SimulationResult(is_feasible=False, validation_errors=validation_errors,
-                                        assumptions=assumptions)
-
-        finished_stock[pid] = finished_stock.get(pid, 0) + produced
-        operating_cost_day = produced * factory.operating_cost_minor
-
-        # Warehouse check after production
-        if warehouse.storage_limit is not None:
-            total_stored = sum(raw_stock.values()) + sum(finished_stock.values())
-            if total_stored > warehouse.storage_limit:
-                validation_errors.append(Issue(
-                    code="STORAGE_EXCEEDED", field="warehouse.storage_limit",
-                    message=f"Warehouse capacity exceeded after production on day {day}.",
-                    day=day,
-                ))
-                return SimulationResult(is_feasible=False, validation_errors=validation_errors,
-                                        assumptions=assumptions)
-
-        # ---- 4. New demand ----
+        # ---- 3. New demand ----
         new_demand: dict[str, int] = {}
         for order in snap.orders:
             oid = _str(order.id)
@@ -490,7 +434,8 @@ def simulate(
             if order.due_day is not None and day > order.due_day:
                 continue
             qty = order.quantity
-            if oid == surge_order_id and day in surge_days:
+            surge_multiplier = effects["demand_surge"].get((oid, day))
+            if surge_multiplier:
                 qty = _scaled(qty, surge_multiplier, ROUND_CEILING)
             new_demand[oid] = qty
             total_demand_units += qty
@@ -502,19 +447,38 @@ def simulate(
             created, oid, _ = batch
             return priority_override[oid].get(day, orders_by_id[oid].priority), created, oid
 
+        pending.sort(key=priority)
+        capacities = {}
+        for factory in snap.factories:
+            capacity = reduced("factory_breakdown", str(factory.id), day, factory.capacity_per_day)
+            capacities[factory.id] = min(capacity, prod_cap_by_day.get((factory.id, day), capacity))
+
+        production = defaultdict(int)
+        operating_cost_day = 0
+        if make_to_stock:
+            pid = next(iter(products))
+            operating_cost_day = _produce(stock, lines, recipes, capacities, pid,
+                                          sum(capacities.values()), production)
+
         day_fulfillment: dict[str, int] = defaultdict(int)
-        if finished_stock[pid]:
-            remaining = []
-            for created, oid, qty in sorted(pending, key=priority):
-                served = min(finished_stock[pid], qty)
-                finished_stock[pid] -= served
-                pending_demand[oid] -= served
-                day_fulfillment[oid] += served
-                if served < qty:
-                    remaining.append((created, oid, qty - served))
-            pending = remaining
+        day_gross_revenue = 0
+        remaining = []
+        for created, oid, qty in pending:
+            order = orders_by_id[oid]
+            pid = str(order.product_id)
+            accessible = stock.route("order", order.id, pid)
+            served = stock.withdraw(stock.finished, accessible, pid, qty)
+            if served < qty and not make_to_stock:
+                operating_cost_day += _produce(stock, lines, recipes, capacities, pid,
+                                               qty - served, production, set(accessible))
+                served += stock.withdraw(stock.finished, accessible, pid, qty - served)
+            pending_demand[oid] -= served
+            day_fulfillment[oid] += served
+            day_gross_revenue += served * products[pid].selling_price_minor
+            if served < qty:
+                remaining.append((created, oid, qty - served))
+        pending = remaining
         fulfilled_today = sum(day_fulfillment.values())
-        day_gross_revenue = fulfilled_today * product.selling_price_minor
         total_fulfilled_units += fulfilled_today
         total_gross_revenue += day_gross_revenue
         day_backlog = {oid: qty for oid, qty in pending_demand.items() if qty}
@@ -532,9 +496,10 @@ def simulate(
         daily_results.append(DailyResult(
             day=day,
             arrivals={k: v for k, v in day_arrivals.items() if v},
-            raw_inventory={k: v for k, v in raw_stock.items() if v},
-            finished_inventory={pid: finished_stock.get(pid, 0)} if finished_stock.get(pid, 0) else {},
-            production={pid: produced} if produced else {},
+            warehouse_inventory=stock.snapshot(),
+            raw_inventory=_totals(stock.raw),
+            finished_inventory=_totals(stock.finished),
+            production={k: v for k, v in production.items() if v},
             demand={k: v for k, v in new_demand.items() if v},
             fulfillment={k: v for k, v in day_fulfillment.items() if v},
             backlog={k: v for k, v in day_backlog.items() if v},
@@ -565,8 +530,16 @@ def simulate(
         f"Horizon: {horizon} days. Lead-time convention: arrival_day = order_day + lead_time_days.",
         "Emergency committed costs are booked at order placement; arrivals carry no additional cost.",
         f"Emergency commitment ceiling: {limit} paise ({percent}% of budget).",
-        "Storage limit applies to combined raw and finished unit counts.",
+        "Each warehouse limits combined raw and finished units. Matching warehouse links restrict access.",
+        "Unlinked cargo uses all warehouses in UUID order, with least flexible shipments received first.",
+        "Overlapping disruptions of the same type and target use the strongest daily effect.",
     ]
+    if not make_to_stock:
+        assumptions.append("Use finished stock first, then produce for demand and backlog by priority, age and order ID.")
+    else:
+        assumptions.append("Single-product factories produce to stock up to available capacity and materials.")
+    if len(snap.factories) > 1:
+        assumptions.append("Factories producing the same item run in ascending unit cost, then factory ID order.")
     if strat is None or not any(isinstance(a, PurchaseMaterial) for a in strat.actions):
         assumptions.append("No emergency procurement actions in this scenario.")
 

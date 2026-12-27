@@ -45,14 +45,18 @@ class Disruption(EntityInput):
         return self
 
 
+class ScenarioDisruption(Disruption):
+    additional: list[Disruption] = Field(default_factory=list)
+
+
 class SimulationCreate(EntityInput):
     name: Name
-    disruption: Disruption | None = None
+    disruption: ScenarioDisruption | None = None
 
 
 class SimulationPatch(PartialInput):
     name: Name | None = None
-    disruption: Disruption | None = None
+    disruption: ScenarioDisruption | None = None
 
     @model_validator(mode="after")
     def check_name(self):

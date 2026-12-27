@@ -323,8 +323,8 @@ class TestOneTimeOrder:
 # Unsupported configuration
 # ---------------------------------------------------------------------------
 
-class TestUnsupportedConfiguration:
-    def test_two_factories_rejected(self, snapshot):
+class TestFactoryConfiguration:
+    def test_two_factories_share_production(self, snapshot):
         d = snapshot.model_dump(mode="json")
         d["factories"].append({
             "id": "00000000-0000-4000-8000-000000000099",
@@ -336,7 +336,10 @@ class TestUnsupportedConfiguration:
         })
         snap = BusinessSnapshot.model_validate(d)
         r = simulate(snap)
-        _infeasible(r, "UNSUPPORTED_CONFIGURATION")
+        assert r.is_feasible
+        assert r.daily_results[0].production[PROD_ID] == 150
+        assert r.daily_results[0].finished_inventory[PROD_ID] == 50
+        assert r.metrics.total_fulfilled == 700
 
     def test_edge_with_lead_time_override_rejected(self, snapshot):
         d = snapshot.model_dump(mode="json")

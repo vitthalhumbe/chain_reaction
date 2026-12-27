@@ -84,7 +84,7 @@ class EventStream(StreamingResponse):
                 del self.counts[self.workspace]
 
 
-@router.get("/recovery-runs/{run_id}/events", response_class=EventStream, responses={204: {}})
+@router.get("/recovery-runs/{run_id}/events", status_code=200, response_class=EventStream, responses={204: {}})
 async def subscribe(request: Request, owner: Owner, run_id: UUID,
                     last_event_id: int | None = Header(None, ge=0, le=2**63 - 1),
                     after: int = Query(0, ge=0, le=2**63 - 1)):

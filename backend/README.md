@@ -94,3 +94,48 @@ Pass an async adapter as `create_app(settings, runner=adapter)` in backend/main.
 Call `await emit(event_type="tool_completed", agent_name="procurement", message="Checked supplier capacity", payload={"count": 2})` for public progress. See schemas/recovery.py for accepted event names. Never include secrets, private reasoning or raw provider responses. The service owns lifecycle events, IDs and timestamps. Each progress payload is limited to 8 KiB of serialized JSON. The fourth iteration_started event fails the run.
 
 Keep work cancellable. Await network calls with provider timeouts, propagate cancellation, and avoid blocking the event loop. Job deadlines are cooperative. A server shutdown or restart marks unfinished work failed with INTERRUPTED instead of repeating external calls. The queue, timeout and SSE tests use local handlers without calling Groq.
+
+## Deterministic simulations
+
+Keep V1 Engine Mock off. Open a saved scenario, select Run Baseline, then Run Disruption and open Results & Comparison. These operations use the authenticated workspace and the scenario's frozen snapshot. No Groq key or recovery worker is required for the calculations.
+
+All paths below follow /api/v1/simulations/{simulation_id}. Both POST requests use empty bodies.
+
+| Route | Behavior |
+| --- | --- |
+| POST /baseline | Evaluate normal operations and persist the SimulationResult. |
+| POST /disruption | Require a baseline and saved disruption, then evaluate without recovery. |
+| GET /results | Return baseline and disrupted, each null until evaluated. |
+| GET /comparison | Return both results and the frozen version. Recovery remains null until agent results are integrated. |
+
+A successful baseline locks the draft. To change the business inputs or disruption, save a new scenario. Reruns replace only the corresponding result. Snapshots support multiple suppliers, materials, products, factories, warehouses, customer orders and connections. Each factory makes its configured product. Each product needs a factory and a bill of materials. A 422 includes structured engine issues and leaves prior results unchanged. A 409 indicates a missing prerequisite, concurrent edit or active run. A 429 indicates the single execution slot is occupied. Retry after the indicated delay.
+
+Run the API integration tests from the repository root with `.venv/bin/python -m pytest -q tests/test_execution.py`.
+
+### Production and fulfillment
+
+For a single product without explicit warehouse-to-order routing, the original make-to-stock behavior is preserved. For multiple products or explicit warehouse-to-order routing, the engine uses existing finished goods first and produces against outstanding orders and today's demand. Scarce inputs go to lower priority numbers first, then older demand, then order UUID. Factories making the same product run in ascending unit operating cost, then factory UUID. A production cap or breakdown affects only its target factory. These are deterministic scheduling rules, not an optimization guarantee.
+
+Daily production and finished inventory use product IDs, raw inventory and arrivals use material IDs, and fulfillment and backlog use order IDs. Each sale uses the price of the delivered product. The existing UI totals units across products.
+
+### Warehouse routing and combined disruptions
+
+Each warehouse has its own combined raw and finished storage limit. Daily `warehouse_inventory` maps each warehouse ID to its `raw_inventory` and `finished_inventory`. The top-level daily maps still total all sites. Old saved results default to an empty location map.
+
+Supplier → warehouse and warehouse → factory material links restrict receipts and inputs. Factory → warehouse and warehouse → order (or customer) product links restrict outputs and delivery. Without a matching link for that endpoint and cargo, all warehouses are eligible. Stock can be drawn from multiple sites on the same day. Shipments with fewer destinations go first, then supplier UUID. Receipts split across eligible sites in UUID order. This greedy policy can report insufficient space even if a different assignment would fit. Production consumes local inputs first to free output space. Transfers between warehouses and per-edge transport overrides are outside this model.
+
+To combine events through the API, include `additional` on the usual disruption object. It accepts an array of ordinary disruption objects. All dates and targets must be valid for the frozen snapshot. Overlapping effects on the same target and type use the highest severity or multiplier each day. The dashboard currently edits and labels only the primary event.
+
+```json
+{
+  "name": "Supply and production outage",
+  "disruption": {
+    "type": "supplier_shutdown", "target_id": "00000000-0000-4000-8000-000000000003",
+    "start_day": 1, "duration_days": 3,
+    "additional": [
+      {"type": "factory_breakdown", "target_id": "00000000-0000-4000-8000-000000000007",
+       "start_day": 2, "duration_days": 2, "severity": 0.5}
+    ]
+  }
+}
+```

@@ -27,7 +27,14 @@ class Metrics(BaseModel):
     remaining_budget_minor: _Money
 
 
+class WarehouseStock(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    raw_inventory: dict[str, int]
+    finished_inventory: dict[str, int]
+
+
 class DailyResult(BaseModel):
+    warehouse_inventory: dict[str, WarehouseStock] = Field(default_factory=dict)
     model_config = ConfigDict(extra="forbid")
     day: int
     # keys are UUID strings
