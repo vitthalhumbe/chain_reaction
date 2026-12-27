@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import copy
 
-from schemas.results import Candidate
+from schemas.strategy import Candidate
 
 
 def rank_candidates(candidates: list[Candidate]) -> list[Candidate]:

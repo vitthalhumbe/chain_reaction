@@ -1,6 +1,6 @@
 """
 Shared action and strategy schemas.
-Owned by the simulator role; published for the agent and backend roles to import.
+Used by the simulator, orchestration adapter and API.
 """
 from __future__ import annotations
 
@@ -10,6 +10,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field
 
 from schemas.business import Name
+from schemas.engine_result import SimulationResult
 
 # ---------------------------------------------------------------------------
 # Actions
@@ -67,3 +68,21 @@ class Strategy(BaseModel):
     actions: list[Action]
     rationale: str
     source_agents: list[Agent]
+
+
+class Candidate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    strategy: Strategy
+    result: SimulationResult
+    rank: _Positive | None = None
+
+
+class RecoveryResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    run_id: UUID
+    simulation_id: UUID
+    iteration_count: int = Field(strict=True, ge=0, le=3)
+    outcome: Literal["improved", "no_improvement", "infeasible"]
+    best_strategy_id: UUID | None = None
+    candidates: list[Candidate] = Field(default_factory=list)
+    unmet_objectives: list[str] = Field(default_factory=list)
