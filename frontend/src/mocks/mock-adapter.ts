@@ -39,6 +39,11 @@ export function setV1MockEnabled(enabled: boolean): void {
   }
 }
 
+// Preview actions reference the fixture IDs, even when opened from a saved scenario.
+export function strategySnapshot(mock: boolean, simulation?: Simulation) {
+  return (mock ? SYNTHETIC_FURNITURE_SIMULATION : simulation)?.business_snapshot
+}
+
 interface MockScenarioState {
   baseline: SimulationResult | null
   disrupted: SimulationResult | null

@@ -72,7 +72,7 @@ export const SYNTHETIC_FURNITURE_SIMULATION: Simulation = {
       {
         id: FURNITURE_IDS.supplierB,
         business_id: FURNITURE_IDS.business,
-        name: 'B',
+        name: 'Supplier B',
         material_id: FURNITURE_IDS.wood,
         capacity_per_day: 80,
         unit_cost_minor: 12000,
@@ -83,7 +83,7 @@ export const SYNTHETIC_FURNITURE_SIMULATION: Simulation = {
       {
         id: FURNITURE_IDS.supplierC,
         business_id: FURNITURE_IDS.business,
-        name: 'C',
+        name: 'Supplier C',
         material_id: FURNITURE_IDS.wood,
         capacity_per_day: 20,
         unit_cost_minor: 15000,

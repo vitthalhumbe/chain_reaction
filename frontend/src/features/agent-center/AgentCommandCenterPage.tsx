@@ -29,6 +29,7 @@ import { Badge, StatusBadge } from '@/components/ui/Badge'
 import { Drawer } from '@/components/ui/Overlay'
 import { Alert, ConfirmDialog, ErrorState, Skeleton } from '@/components/ui/Feedback'
 import { useUIStore } from '@/hooks/use-ui-store'
+import { strategySnapshot } from '@/mocks/mock-adapter'
 import { createSnapshotLookups } from '@/utils/snapshot'
 import { formatTimeOnly } from '@/utils/format'
 import { getErrorMessage, getIssueCodeLabel } from '@/utils/errors'
@@ -178,7 +179,7 @@ export function AgentCommandCenterPage() {
     return max
   }, [events, run?.iteration_count])
 
-  const lookups = createSnapshotLookups(simQuery.data?.business_snapshot)
+  const lookups = createSnapshotLookups(strategySnapshot(v1MockMode, simQuery.data))
 
   if (runQuery.isLoading) {
     return (

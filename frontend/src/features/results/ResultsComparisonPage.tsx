@@ -26,6 +26,7 @@ import { Tabs } from '@/components/ui/Tabs'
 import { Drawer, Modal } from '@/components/ui/Overlay'
 import { Alert, ErrorState, Skeleton } from '@/components/ui/Feedback'
 import { useUIStore } from '@/hooks/use-ui-store'
+import { strategySnapshot } from '@/mocks/mock-adapter'
 import { createSnapshotLookups } from '@/utils/snapshot'
 import { formatInrFromPaise, formatCompactInrFromPaise, paiseToInrNumber } from '@/utils/money'
 import { formatNumber, formatPercent } from '@/utils/format'
@@ -78,7 +79,7 @@ export function ResultsComparisonPage() {
   })
 
   const comparison = comparisonQuery.data
-  const snapshot = simQuery.data?.business_snapshot
+  const snapshot = strategySnapshot(v1MockMode, simQuery.data)
   const lookups = useMemo(() => createSnapshotLookups(snapshot), [snapshot])
 
   const bestCandidate = useMemo(() => {

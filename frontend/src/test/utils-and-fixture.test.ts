@@ -1,3 +1,4 @@
+import { strategySnapshot } from '@/mocks/mock-adapter'
 import { describe, expect, it } from 'vitest'
 import { formatInrFromPaise, formatPaiseInputValue, inrToPaise } from '@/utils/money'
 import { deriveSetupChecklist, createSnapshotLookups } from '@/utils/snapshot'
@@ -39,8 +40,28 @@ describe('snapshot utilities', () => {
     const lookups = createSnapshotLookups(SYNTHETIC_FURNITURE_SIMULATION.business_snapshot)
     expect(lookups.disruptionTargetName(SYNTHETIC_FURNITURE_SIMULATION.disruption)).toBe('A')
     const action = SYNTHETIC_CANDIDATES[0]!.strategy.actions[0]!
-    expect(lookups.actionSummary(action)).toContain('80 kit/day')
-    expect(lookups.actionSummary(action)).toContain('B')
+    expect(lookups.actionSummary(action)).toBe('Purchase 80 Wood kits per day from Supplier B (Days 1–5)')
+  })
+
+  it('uses the preview catalog for mock actions and the saved catalog for live actions', () => {
+    const saved = structuredClone(SYNTHETIC_FURNITURE_SIMULATION)
+    saved.business_snapshot.materials[0]!.id = 'live-material'
+    saved.business_snapshot.materials[0]!.name = 'Steel'
+    saved.business_snapshot.materials[0]!.unit = 'kg'
+    saved.business_snapshot.suppliers[1]!.id = 'live-supplier'
+    saved.business_snapshot.suppliers[1]!.name = 'Pune Metals'
+    const actions = SYNTHETIC_CANDIDATES[0]!.strategy.actions
+    const preview = createSnapshotLookups(strategySnapshot(true, saved))
+    expect(actions.map(preview.actionSummary)).toEqual([
+      'Purchase 80 Wood kits per day from Supplier B (Days 1–5)',
+      'Purchase 20 Wood kits per day from Supplier C (Days 1–5)',
+    ])
+    const live = createSnapshotLookups(strategySnapshot(false, saved))
+    const action = actions[0]!
+    if (action.type !== 'purchase_material') throw new Error('Expected purchase action')
+    expect(live.actionSummary({ ...action, material_id: 'live-material', supplier_id: 'live-supplier' }))
+      .toBe('Purchase 80 kg of Steel per day from Pune Metals (Days 1–5)')
+    expect(live.actionSummary(action)).not.toContain('00000000')
   })
 })
 

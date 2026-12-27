@@ -59,10 +59,11 @@ export function createSnapshotLookups(snapshot: BusinessSnapshot | null | undefi
 
   const actionSummary = (action: Action): string => {
     if (action.type === 'purchase_material') {
-      const sup = suppliers.get(action.supplier_id) ?? action.supplier_id.slice(0, 8)
-      const mat = materials.get(action.material_id) ?? action.material_id.slice(0, 8)
+      const sup = suppliers.get(action.supplier_id) ?? 'Unknown supplier'
+      const mat = materials.get(action.material_id) ?? 'Unknown material'
       const unit = materialUnits.get(action.material_id) ?? 'units'
-      return `Purchase ${action.quantity_per_day} ${unit}/day of ${mat} from ${sup} (Days ${action.start_day}–${action.end_day})`
+      const item = unit === 'kit' ? `${mat} ${action.quantity_per_day === 1 ? 'kit' : 'kits'}` : `${unit} of ${mat}`
+      return `Purchase ${action.quantity_per_day} ${item} per day from ${sup} (Days ${action.start_day}–${action.end_day})`
     }
     if (action.type === 'set_production_cap') {
       const fac = factories.get(action.factory_id) ?? action.factory_id.slice(0, 8)
