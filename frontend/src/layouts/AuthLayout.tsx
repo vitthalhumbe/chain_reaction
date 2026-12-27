@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import type { ReactNode } from 'react'
 import { ShieldCheck, GitBranch, Cpu } from 'lucide-react'
 import { BrandMark } from '@/components/navigation/BrandMark'
@@ -7,10 +8,10 @@ export function AuthLayout({ children }: { children: ReactNode }) {
     <div className="grid min-h-screen grid-cols-1 bg-[#F6F8FA] lg:grid-cols-[1.05fr_1fr]">
       {/* Left Brand / Industrial Positioning Panel */}
       <div className="hidden flex-col justify-between bg-[#172B3A] p-10 text-white lg:flex">
-        <div className="flex items-center gap-2.5">
+        <Link to="/" className="flex items-center gap-2.5">
           <BrandMark size={30} />
           <span className="text-[17px] font-semibold tracking-[-0.02em]">ChainReaction</span>
-        </div>
+        </Link>
 
         <div className="max-w-md space-y-6">
           <div>
@@ -71,12 +72,12 @@ export function AuthLayout({ children }: { children: ReactNode }) {
       {/* Right Form Panel */}
       <div className="flex flex-col justify-center px-6 py-10 sm:px-12 lg:px-16">
         <div className="mx-auto w-full max-w-[400px]">
-          <div className="mb-8 flex items-center gap-2.5 lg:hidden">
+          <Link to="/" className="mb-8 flex items-center gap-2.5 lg:hidden">
             <BrandMark size={28} />
             <span className="text-base font-semibold tracking-[-0.02em] text-[#172B3A]">
               ChainReaction
             </span>
-          </div>
+          </Link>
           {children}
         </div>
       </div>

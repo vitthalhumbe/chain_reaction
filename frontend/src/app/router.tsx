@@ -6,6 +6,7 @@ import { RegisterPage } from '@/features/auth/RegisterPage'
 import { VerifyEmailPage } from '@/features/auth/VerifyEmailPage'
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage'
 import { AccountPage } from '@/features/auth/AccountPage'
+import { LandingPage } from '@/features/landing/LandingPage'
 import { DashboardPage } from '@/features/dashboard/DashboardPage'
 import { BusinessCreateWizard } from '@/features/businesses/BusinessCreateWizard'
 import { BusinessOverviewPage } from '@/features/businesses/BusinessOverviewPage'
@@ -39,7 +40,7 @@ function ProtectedRoute() {
 }
 
 export const router = createBrowserRouter([
-  { path: '/', element: <Navigate to="/dashboard" replace /> },
+  { path: '/', element: <LandingPage /> },
   { path: '/login', element: <LoginPage /> },
   { path: '/register', element: <RegisterPage /> },
   { path: '/verify-email', element: <VerifyEmailPage /> },

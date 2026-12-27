@@ -62,7 +62,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
       {/* Brand header */}
       <div className="flex h-16 items-center justify-between border-b border-[#E1E6EB] px-4">
         <Link
-          to="/dashboard"
+          to="/" aria-label="ChainReaction home"
           className="flex items-center gap-2.5"
           onClick={() => setMobileMenuOpen(false)}
         >

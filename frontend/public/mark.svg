@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="36 542 168 168" fill="#101010">
+  <style>@media (prefers-color-scheme: dark) { :root { fill: white; color:white } }</style>
+  <path d="M63 669 120 630 175 582" stroke="currentColor" fill="none" stroke-width="12"/>
+  <circle cx="63" cy="669" r="22"/>
+  <circle cx="120" cy="630" r="22.5"/>
+  <circle cx="175" cy="582" r="22"/>
+</svg>
