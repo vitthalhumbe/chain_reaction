@@ -201,3 +201,29 @@ def test_login_account_limit_across_addresses(tmp_path):
         assert first.post(AUTH + "/login", json=DATA).status_code == 401
     with TestClient(test_app, base_url=cfg.app_origin, client=("192.0.2.3", 1234)) as second:
         assert second.post(AUTH + "/login", json=DATA).status_code == 429
+
+
+def test_local_vite_registration(tmp_path):
+    cfg = Settings(database_path=tmp_path / "local.db", outbox=tmp_path / "mail")
+    origin = "http://127.0.0.1:5173"
+    with TestClient(create_app(cfg), base_url=cfg.app_origin) as c:
+        headers = {"Origin": origin}
+        preflight = c.options(AUTH + "/register", headers={
+            **headers, "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type",
+        })
+        assert preflight.status_code == 204
+        registered = c.post(AUTH + "/register", headers=headers, json=DATA)
+        assert registered.status_code == 201
+        me = c.get(AUTH + "/me", headers=headers)
+        assert me.json() == registered.json()
+        for response in (preflight, registered, me):
+            assert response.headers["access-control-allow-origin"] == origin
+            assert response.headers["access-control-allow-credentials"] == "true"
+        assert c.get(AUTH + "/me", headers={"Origin": "http://127.0.0.1:5174"}).status_code == 403
+    assert origin not in Settings(frontend_origin="").origins
+    assert origin not in Settings(frontend_origin="http://127.0.0.1:5174").origins
+    prod = Settings(app_env="production", app_origin="https://app.example.com",
+                    database_path=tmp_path / "prod.db", smtp_host="smtp.example.com",
+                    mail_from="team@example.com")
+    assert prod.origins == ["https://app.example.com"]
