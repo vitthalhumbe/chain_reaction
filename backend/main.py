@@ -7,6 +7,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException
 
 from backend import auth, bom, businesses, entities, inventory, recovery, execution, simulations
+from backend.agents import run_recovery
 from backend.jobs import Jobs, Runner
 from backend.config import load_settings
 from backend.database.connection import initialize
@@ -50,4 +51,4 @@ def create_app(settings, *, runner: Runner | None = None):
     return app
 
 
-app = create_app(load_settings())
+app = create_app(load_settings(), runner=run_recovery)
