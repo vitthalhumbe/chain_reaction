@@ -158,3 +158,9 @@ All paths below use the authenticated `/api/v1` prefix. Startup automatically up
 Approval records a simulated selection only. It leaves the business, snapshot, baseline and disrupted results unchanged. Repeating the same approval returns the existing selection. A different feasible candidate from a completed live run on this scenario may be explicitly selected. Invalid confirmation or an ineligible strategy returns 422. An active run blocks selection changes with 409. Comparison reports the chosen strategy separately from the highest-ranked improving candidate. The latter is null for infeasible or non-improving searches.
 
 Run `python -m pytest -q tests/test_strategies.py` to exercise persistence, ranking, approval and failure handling locally with temporary databases and no provider calls.
+
+## Synthetic furniture demo
+
+Click **Create furniture demo** on the dashboard or New Business screen. Each click creates a separate editable business and opens a frozen draft for a seven-day primary supplier shutdown. If mock mode is on, the button indicates that successful creation switches it off. Run Baseline should fulfill 700 chairs. Run Disruption should fulfill 200, leaving 500 in backlog. No agent or Groq key is required for these two runs.
+
+Authenticated `POST /api/v1/businesses/demo/furniture` takes no body and returns the draft Simulation (201). The server copies the furniture_v1 dataset with fresh IDs, descriptive names, a 1,000-unit warehouse limit and five persisted connections. All inserts share one SQLite transaction. To simulate edits, create a new scenario from the updated business.

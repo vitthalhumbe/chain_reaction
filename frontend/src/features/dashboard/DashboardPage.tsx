@@ -1,3 +1,4 @@
+import { CreateDemoButton } from '@/features/businesses/CreateDemoButton'
 import { useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -132,10 +133,13 @@ export function DashboardPage() {
         title="Workspaces"
         description="Manage your virtual manufacturing businesses and open disruption labs."
         actions={
-          <Button variant="primary" onClick={() => navigate('/businesses/new')}>
-            <Plus className="h-4 w-4" />
-            New Business
-          </Button>
+          <>
+            <CreateDemoButton />
+            <Button variant="primary" onClick={() => navigate('/businesses/new')}>
+              <Plus className="h-4 w-4" />
+              New Business
+            </Button>
+          </>
         }
       />
 

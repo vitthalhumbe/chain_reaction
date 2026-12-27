@@ -1,3 +1,4 @@
+import type { Simulation } from '@/types/simulation'
 import type {
   BOMCreateInput,
   BOMItem,
@@ -36,6 +37,10 @@ export const businessService = {
 
   get(businessId: ID, signal?: AbortSignal): Promise<Business> {
     return apiRequest<Business>(b(businessId), { signal })
+  },
+
+  createFurnitureDemo(): Promise<Simulation> {
+    return apiRequest<Simulation>('/businesses/demo/furniture', { method: 'POST' })
   },
 
   create(input: BusinessCreateInput): Promise<Business> {
