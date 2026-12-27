@@ -36,7 +36,7 @@ git status --short
 test -s "$tmp/site/index.html"
 # Include new Python sources even before a commit. No checkout, secrets or local data.
 find backend schemas -type f \( -name '*.py' -o -name '*.sql' -o -path 'backend/datasets/*.json' \
-    -o -path 'backend/requirements.txt' \) ! -path '*/.*' -print0 |
+    -o -path 'backend/agents/prompts/*.txt' -o -path 'backend/requirements.txt' \) ! -path '*/.*' -print0 |
     tar -cf "$tmp/release.tar" --null -T -
 if find "$tmp/site" \( -type l -o -name '.*' -o -name '*.pem' -o -name '*.db*' -o -name '*.sqlite*' \) -print -quit | grep -q .; then
   echo 'Unexpected private file or symlink in frontend build' >&2; exit 1
@@ -44,7 +44,8 @@ fi
 tar -rf "$tmp/release.tar" -C "$tmp" site
 tar -rf "$tmp/release.tar" deployment/install.py
 tar -tf "$tmp/release.tar" > "$tmp/list"
-for file in backend/main.py backend/requirements.txt schemas/business.py site/index.html deployment/install.py; do
+for file in backend/main.py backend/requirements.txt schemas/business.py site/index.html deployment/install.py \
+    backend/agents/prompts/{orchestrator,procurement,production,logistics,finance}.txt; do
   grep -Fxq "$file" "$tmp/list"
 done
 if [[ "${1:-}" == --check ]]; then

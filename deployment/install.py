@@ -62,9 +62,12 @@ def prepare(release):
     python = release / ".venv/bin/python"
     run(uv, "pip", "install", "--python", python, "-r", release / "backend/requirements.txt")
     (release / ".env").symlink_to(APP / ".env")
-    # Import only. FastAPI lifespan (including migrations) runs after the backup.
+    # Validate agent initialization without making a Groq request. FastAPI lifespan (including migrations) runs after the backup.
     origin = subprocess.check_output([python, "-c",
         "from backend.main import app; s=app.state.settings; "
+        "from backend.agents.graph import build_recovery_graph; "
+        "from backend.agents.llm import build_llm; "
+        "build_recovery_graph(llm=build_llm()); "
         "print(s.app_origin if s.production else '')"], cwd=release, text=True,
         env={**os.environ, "DATABASE_PATH": str(DB)}).strip()
     domain = urlsplit(origin).hostname
