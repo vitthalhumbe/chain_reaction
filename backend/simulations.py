@@ -60,15 +60,18 @@ def decode(row):
 @router.post("/businesses/{business_id}/simulations", status_code=201)
 def create_simulation(store: Store, data: SimulationCreate) -> Simulation:
     with store.transaction(write=True, bump_version=False) as db:
-        twin = snapshot(db, store)
-        now = datetime.now(timezone.utc).isoformat()
-        row = db.execute("""
-            INSERT INTO simulations (id, business_id, name, business_version, business_snapshot_json,
-                                     disruption_json, status, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?) RETURNING *
-        """, (str(uuid4()), store.business_id, data.name, twin.business.version,
-              twin.model_dump_json(), disruption_json(twin, data.disruption), now, now)).fetchone()
-        return decode(row)
+        return insert_simulation(db, snapshot(db, store), data)
+
+
+def insert_simulation(db, twin: BusinessSnapshot, data: SimulationCreate) -> Simulation:
+    now = datetime.now(timezone.utc).isoformat()
+    row = db.execute("""
+        INSERT INTO simulations (id, business_id, name, business_version, business_snapshot_json,
+                                 disruption_json, status, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'draft', ?, ?) RETURNING *
+    """, (str(uuid4()), str(twin.business.id), data.name, twin.business.version,
+          twin.model_dump_json(), disruption_json(twin, data.disruption), now, now)).fetchone()
+    return decode(row)
 
 
 @router.get("/businesses/{business_id}/simulations")

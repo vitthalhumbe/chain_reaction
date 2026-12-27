@@ -1,7 +1,8 @@
+import { CreateDemoButton } from './CreateDemoButton'
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, ArrowRight, Check, Info } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check } from 'lucide-react'
 import { businessService } from '@/services/business.service'
 import { DashboardLayout } from '@/layouts/DashboardLayout'
 import { PageHeader, Surface } from '@/components/ui/Surface'
@@ -197,14 +198,14 @@ export function BusinessCreateWizard() {
                 />
               </Field>
 
-              <Alert variant="info">
-                <div className="flex items-start gap-2">
-                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>
-                    Server-side template cloning is pending V1 integration. Businesses are created empty and configured step-by-step in Operations Manager.
-                  </span>
-                </div>
-              </Alert>
+              <div className="rounded-lg border border-teal-200 bg-teal-50 p-4">
+                <h3 className="text-sm font-semibold">Prefer a ready-made example?</h3>
+                <p className="mb-3 mt-1 text-sm leading-5 text-slate-600">
+                  Create a separate synthetic chair factory with three suppliers, 200 wood kits
+                  and a seven-day supplier shutdown. This skips the form above.
+                </p>
+                <CreateDemoButton />
+              </div>
             </div>
           )}
 

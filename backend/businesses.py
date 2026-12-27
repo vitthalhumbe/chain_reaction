@@ -27,16 +27,20 @@ def business_from_row(row):
 
 @router.post("", status_code=201)
 def create_business(request: Request, owner: Owner, data: BusinessCreate) -> Business:
-    now = datetime.now(timezone.utc).isoformat()
     with connect(request.app.state.database) as db:
-        row = db.execute("""
-            INSERT INTO businesses (id, workspace_id, name, horizon_days, emergency_budget_minor,
-                                    currency, objective_json, constraints_json, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *
-        """, (str(uuid4()), str(owner.workspace_id), data.name, data.horizon_days,
-              data.emergency_budget_minor, data.currency, json.dumps(data.objective),
-              json.dumps(data.constraints), now, now)).fetchone()
-        return business_from_row(row)
+        return insert_business(db, owner.workspace_id, data)
+
+
+def insert_business(db, workspace_id, data: BusinessCreate, *, template_id=None) -> Business:
+    now = datetime.now(timezone.utc).isoformat()
+    row = db.execute("""
+        INSERT INTO businesses (id, workspace_id, template_id, name, horizon_days, emergency_budget_minor,
+                                currency, objective_json, constraints_json, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING *
+    """, (str(uuid4()), str(workspace_id), template_id, data.name, data.horizon_days,
+          data.emergency_budget_minor, data.currency, json.dumps(data.objective),
+          json.dumps(data.constraints), now, now)).fetchone()
+    return business_from_row(row)
 
 
 @router.get("")
