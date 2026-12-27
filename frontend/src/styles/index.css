@@ -1,0 +1,118 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+  --color-canvas: #F6F8FA;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F9FAFB;
+  --color-navy: #172B3A;
+  --color-navy-hover: #213B4F;
+  --color-navy-muted: #334E63;
+  --color-teal: #168775;
+  --color-teal-hover: #127060;
+  --color-teal-soft: #EBF6F4;
+  --color-info: #3978CB;
+  --color-info-soft: #EDF4FC;
+  --color-warn: #D97757;
+  --color-warn-soft: #FDF2EE;
+  --color-border: #E1E6EB;
+  --color-border-strong: #CBD5E1;
+  --color-muted: #64748B;
+  --color-subtle: #94A3B8;
+
+  --color-status-success: #16794F;
+  --color-status-success-bg: #ECF7F2;
+  --color-status-success-border: #BEE3D2;
+  --color-status-running: #2B6CB0;
+  --color-status-running-bg: #EBF3FC;
+  --color-status-running-border: #BFD7F2;
+  --color-status-warning: #B45309;
+  --color-status-warning-bg: #FEF5E7;
+  --color-status-warning-border: #F6D8A8;
+  --color-status-danger: #B42318;
+  --color-status-danger-bg: #FDF0EF;
+  --color-status-danger-border: #F2C4C0;
+  --color-status-pending: #475569;
+  --color-status-pending-bg: #F1F5F9;
+  --color-status-pending-border: #CBD5E1;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    font-family: var(--font-sans);
+    background-color: var(--color-canvas);
+    color: var(--color-navy);
+  }
+
+  * {
+    border-color: var(--color-border);
+  }
+
+  button:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-teal);
+    outline-offset: 2px;
+  }
+}
+
+/* Tabular numbers for industrial data precision */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Refined scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* React Flow polish */
+.react-flow__node {
+  border-radius: 8px;
+}
+
+.react-flow__controls {
+  box-shadow: 0 1px 3px rgba(23, 43, 58, 0.08);
+  border: 1px solid #E1E6EB;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.react-flow__controls-button {
+  border-bottom: 1px solid #E1E6EB;
+  background: #FFFFFF;
+  color: #172B3A;
+}
+
+.react-flow__controls-button:hover {
+  background: #F6F8FA;
+}
+
+.react-flow__minimap {
+  border: 1px solid #E1E6EB;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #FFFFFF;
+}
