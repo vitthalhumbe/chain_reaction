@@ -11,7 +11,7 @@ class Settings(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True, frozen=True)
     app_env: Literal["development", "production"] = "development"
     app_origin: str = "http://127.0.0.1:8000"
-    frontend_origin: str = ""
+    frontend_origin: str | None = None
     database_path: Path = Path("chainreaction.db")
     session_hours: int = Field(default=168, ge=1, le=720)
     max_body_bytes: int = Field(default=262144, ge=1024, le=2097152)
@@ -35,7 +35,10 @@ class Settings(BaseModel):
 
     @property
     def origins(self):
-        return [self.app_origin] + ([self.frontend_origin] if self.frontend_origin else [])
+        frontend = self.frontend_origin
+        if frontend is None and not self.production and self.app_origin == "http://127.0.0.1:8000":
+            frontend = "http://127.0.0.1:5173"
+        return [self.app_origin] + ([frontend] if frontend else [])
 
     @model_validator(mode="after")
     def validate_environment(self):

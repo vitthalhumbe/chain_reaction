@@ -221,7 +221,7 @@ export function DigitalTwinPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const pushToast = useUIStore((s) => s.pushToast)
-  const storedPositions = useUIStore((s) => (businessId ? s.twinNodePositions[businessId] ?? {} : {}))
+  const storedPositions = useUIStore((s) => (businessId ? s.twinNodePositions[businessId] : undefined))
   const setNodePosition = useUIStore((s) => s.setNodePosition)
   const clearNodePositions = useUIStore((s) => s.clearNodePositions)
 
@@ -255,7 +255,7 @@ export function DigitalTwinPage() {
 
   useEffect(() => {
     if (!snapshot) return
-    const graph = buildGraphFromSnapshot(snapshot, storedPositions, showInferred)
+    const graph = buildGraphFromSnapshot(snapshot, storedPositions ?? {}, showInferred)
     setNodes(graph.nodes)
     setEdges(graph.edges)
   }, [snapshot, showInferred, setNodes, setEdges]) // eslint-disable-line react-hooks/exhaustive-deps
