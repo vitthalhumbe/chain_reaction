@@ -5,7 +5,7 @@ From the repository root on the development laptop, run `./deploy.sh`. Use `./de
 ## Requirements
 
 - Local Bash, GNU tar, Git, Node/npm, OpenSSH and the project's Python 3.13 `.venv` with backend development dependencies.
-- SSH as ubuntu with the verified EC2 host key already in known_hosts. Defaults match the existing laptop key path and Mumbai instance. Override with `DEPLOY_HOST`, `DEPLOY_KEY` and `DEPLOY_BACKUPS` if needed. Changing the address also requires updating DNS, TLS, Nginx and APP_ORIGIN separately.
+- SSH as ubuntu with the verified EC2 host key already in known_hosts. Both SSH and SCP use `-F /dev/null` to skip local and system SSH configuration, including aliases and proxy settings. Strict host key verification stays enabled. Use a directly reachable IP or hostname. Defaults match the existing laptop key path and Mumbai instance. Override with `DEPLOY_HOST`, `DEPLOY_KEY` and `DEPLOY_BACKUPS` if needed. Changing the address also requires updating DNS, TLS, Nginx and APP_ORIGIN separately.
 - EC2 with noninteractive sudo, system Python, ~/.local/bin/uv, Python 3.13, the running chainreaction.service and Nginx serving /var/www/chainreaction with HTTPS and /api/ proxied to 127.0.0.1:8000. Production configuration and data stay in ~/chain_reaction/.env and ~/chain_reaction/chainreaction.db.
 - The package contains Python and SQL under backend and schemas, backend requirements and dataset JSON, the compiled site, and the installer. Keep credentials outside these sources. Extend the allowlist if new runtime assets are introduced.
 

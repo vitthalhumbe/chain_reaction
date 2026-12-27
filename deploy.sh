@@ -12,7 +12,9 @@ key=${DEPLOY_KEY:-/mnt/Data/Downloads/AWS-keyparis/chainreaction-key.pem}
 backup_dir=${DEPLOY_BACKUPS:-"$HOME/.local/share/chainreaction/backups"}
 [[ "$host" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]] || exit 2
 target="ubuntu@$host"
-opts=(-i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
+# Use the same explicit connection settings for SSH uploads and SCP backups.
+# Skip machine-specific SSH includes while retaining known_hosts verification.
+opts=(-F /dev/null -i "$key" -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes
       -o ConnectTimeout=12 -o ServerAliveInterval=15 -o ServerAliveCountMax=4)
 release="$(date -u +%Y%m%dT%H%M%SZ)-$(git rev-parse --short HEAD)-$RANDOM"
 remote=".chainreaction/releases/$release"
