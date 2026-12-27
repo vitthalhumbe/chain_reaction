@@ -139,7 +139,7 @@ def test_v1_upgrade(tmp_path):
     initialize(path)
     initialize(path)
     with connect(path) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
         assert tuple(db.execute("SELECT id,email_verified FROM users").fetchone()) == ("user", 0)
         assert db.execute("PRAGMA foreign_key_check").fetchall() == []
 

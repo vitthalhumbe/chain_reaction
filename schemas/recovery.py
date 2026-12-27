@@ -2,9 +2,10 @@ from datetime import datetime
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, StrictBool, model_validator
 
 from schemas.simulation import Simulation
+from schemas.engine_result import SimulationResult
 
 Mode = Literal["live", "check"]
 Status = Literal["queued", "running", "completed", "failed", "cancelled"]
@@ -18,6 +19,20 @@ ProgressType = Literal[
 class RecoveryContext(BaseModel):
     run_id: UUID
     simulation: Simulation
+    baseline: SimulationResult | None = None
+    disrupted: SimulationResult | None = None
+
+
+class ApplyStrategy(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    strategy_id: UUID
+    confirmed: StrictBool
+
+    @model_validator(mode="after")
+    def require_confirmation(self):
+        if not self.confirmed:
+            raise ValueError("Explicit confirmation is required")
+        return self
 
 
 class Progress(BaseModel):

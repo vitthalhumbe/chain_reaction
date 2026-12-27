@@ -8,7 +8,13 @@ from fastapi.responses import StreamingResponse
 from backend.auth import signed_in
 from backend.businesses import Owner
 from backend.database import runs
-from schemas.recovery import Mode, Run
+from backend.database.activity import has_active_simulation
+from backend.database.connection import connect
+from backend.database.strategies import candidates
+from backend.simulations import decode, owned_simulation
+from schemas.recovery import ApplyStrategy, Mode, Run
+from schemas.simulation import Simulation
+from schemas.strategy import Candidate
 
 router = APIRouter(tags=["Recovery jobs"])
 
@@ -103,3 +109,48 @@ async def subscribe(request: Request, owner: Owner, run_id: UUID,
     response = EventStream(stream(request, workspace, key, cursor), counts, workspace)
     counts[workspace] = counts.get(workspace, 0) + 1
     return response
+
+
+@router.get("/recovery-runs/{run_id}/strategies")
+def list_strategies(request: Request, owner: Owner, run_id: UUID) -> list[Candidate]:
+    with connect(request.app.state.database) as db:
+        db.execute("BEGIN")
+        runs.owned(db, str(owner.workspace_id), str(run_id))
+        return candidates(db, str(run_id))
+
+
+@router.get("/strategies/{strategy_id}")
+def strategy(request: Request, owner: Owner, strategy_id: UUID) -> Candidate:
+    with connect(request.app.state.database) as db:
+        db.execute("BEGIN")
+        row = db.execute("""
+            SELECT t.recovery_run_id FROM strategies t
+            JOIN simulations s ON s.id=t.simulation_id JOIN businesses b ON b.id=s.business_id
+            WHERE t.id=? AND b.workspace_id=?
+        """, (str(strategy_id), str(owner.workspace_id))).fetchone()
+        found = candidates(db, row["recovery_run_id"], str(strategy_id)) if row else []
+        if not found:
+            raise HTTPException(404, "Strategy not found")
+        return found[0]
+
+
+@router.post("/simulations/{simulation_id}/apply-strategy")
+def apply_strategy(request: Request, owner: Owner, simulation_id: UUID, data: ApplyStrategy) -> Simulation:
+    with owned_simulation(request, owner, simulation_id, write=True) as (db, row):
+        selected = str(data.strategy_id)
+        eligible = db.execute("""
+            SELECT 1 FROM strategies t JOIN recovery_runs r ON r.id=t.recovery_run_id
+            JOIN simulation_results v ON v.strategy_id=t.id
+            WHERE t.id=? AND t.simulation_id=? AND t.is_feasible=1 AND v.is_feasible=1
+              AND r.status='completed' AND r.execution_mode='live'
+        """, (selected, row["id"])).fetchone()
+        if not eligible:
+            raise HTTPException(422, "Choose a feasible strategy from a completed live run on this scenario")
+        if row["selected_strategy_id"] == selected:
+            return decode(row)
+        if has_active_simulation(db, owner.workspace_id, row["business_id"], row["id"]):
+            raise HTTPException(409, "Wait for the active run to finish")
+        updated = db.execute("""
+            UPDATE simulations SET selected_strategy_id=?, updated_at=? WHERE id=? RETURNING *
+        """, (selected, runs.now(), row["id"])).fetchone()
+        return decode(updated)

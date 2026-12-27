@@ -10,6 +10,8 @@ from backend.auth import COOKIE
 from backend.config import Settings
 from backend.database.connection import connect
 from backend.main import create_app
+from schemas.strategy import RecoveryResult
+from tests.test_execution import make_furniture
 
 API = "/api/v1"
 ROOT = API + "/recovery-runs/"
@@ -22,7 +24,12 @@ def application(tmp_path, runner=None, **options):
     return create_app(settings, runner=runner)
 
 
-def scenario(client, name="one"):
+def scenario(client, name="one", *, draft=False):
+    if not draft:
+        _, path, _, _ = make_furniture(client, name)
+        assert client.post(path + "/baseline").status_code == 200
+        assert client.post(path + "/disruption").status_code == 200
+        return path
     result = client.post(API + "/auth/register", json={
         "email": name + "@example.com", "password": "a long test password",
     })
@@ -61,7 +68,7 @@ def events(response):
 
 
 def test_check_and_reconnect(client):
-    sim = scenario(client)
+    sim = scenario(client, draft=True)
     assert client.post(sim + "/recovery-runs").status_code == 503
     url = start(client, sim, "?mode=check")
     run = wait_for(client, url, "completed")
@@ -168,6 +175,8 @@ def test_many_events(tmp_path):
     async def runner(context, emit):
         await asyncio.gather(*(emit(event_type="tool_completed", message="line\nevent: fake",
                                     payload={"index": n}) for n in range(40)))
+        return RecoveryResult(run_id=context.run_id, simulation_id=context.simulation.id,
+                              iteration_count=1, outcome="infeasible", unmet_objectives=["No alternatives"])
     with TestClient(application(tmp_path, runner), base_url=ORIGIN) as c:
         url = start(c, scenario(c))
         messages = events(c.get(url + "/events"))

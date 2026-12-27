@@ -6,6 +6,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 
 from backend.database.connection import connect
+from backend.database.strategies import save_recovery
 from schemas.recovery import Run
 
 ACTIVE = ("queued", "running")
@@ -58,13 +59,18 @@ def enqueue(settings, workspace, simulation_id, mode, available):
     with connect(settings.database_path) as db:
         db.execute("BEGIN IMMEDIATE")
         sim = db.execute("""
-            SELECT s.status FROM simulations s JOIN businesses b ON b.id=s.business_id
+            SELECT s.status,s.disruption_json FROM simulations s JOIN businesses b ON b.id=s.business_id
             WHERE s.id=? AND b.workspace_id=?
         """, (simulation_id, workspace)).fetchone()
         if not sim:
             raise HTTPException(404, "Simulation not found")
         if not available:
             raise HTTPException(503, "Live recovery is not configured")
+        if mode == "live" and (not sim["disruption_json"] or db.execute("""
+            SELECT count(DISTINCT result_type) FROM simulation_results
+            WHERE simulation_id=? AND result_type IN ('baseline','disrupted') AND is_feasible=1
+        """, (simulation_id,)).fetchone()[0] != 2):
+            raise HTTPException(409, "Run the baseline and disruption before recovery")
         if sim["status"].lower() in ("pending", "queued", "running") or sim["status"].lower().endswith("_running"):
             raise HTTPException(409, "Simulation is active")
         active = db.execute("""
@@ -138,8 +144,16 @@ def transition(db, run_id, status, code=None):
     return bool(result.rowcount)
 
 
-def finish(path, run_id, status, code=None):
+def finish(path, run_id, status, code=None, report=None):
     with connect(path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        if report is not None and status == "completed":
+            if not db.execute("SELECT 1 FROM recovery_runs WHERE id=? AND status='running'",
+                              (run_id,)).fetchone():
+                return  # cancellation won the race
+            if str(report.run_id) != run_id:
+                raise ValueError("Wrong run")
+            save_recovery(db, report)
         transition(db, run_id, status, code)
 
 

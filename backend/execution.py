@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Request
 from backend.businesses import Owner
 from backend.database.activity import has_active_simulation
 from backend.database.results import has_baseline, load_pair, save_result
+from backend.database.strategies import load_recovery
 from backend.security import error
 from backend.simulation import simulate
 from backend.simulations import decode, owned_simulation
@@ -84,4 +85,5 @@ def comparison(request: Request, owner: Owner, simulation_id: UUID, run_id: UUID
         pair = load_pair(db, row["id"])
         return Comparison(simulation_id=simulation_id, business_version=row["business_version"],
                           baseline=pair.baseline, disrupted=pair.disrupted,
-                          selected_strategy_id=row["selected_strategy_id"], recovery=None)
+                          selected_strategy_id=row["selected_strategy_id"],
+                          recovery=load_recovery(db, row["id"], str(run_id) if run_id else None))

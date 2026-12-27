@@ -8,11 +8,15 @@ from fastapi import HTTPException
 
 from backend.database import runs
 from backend.simulations import decode
+from backend.database.connection import connect
+from backend.database.results import load_pair
+from backend.evaluation import evaluate
+from schemas.strategy import RecoveryResult
 from schemas.recovery import Progress, RecoveryContext
 
 logger = logging.getLogger("chainreaction")
 Emitter = Callable[..., Awaitable[None]]
-Runner = Callable[[RecoveryContext, Emitter], Awaitable[None]]
+Runner = Callable[[RecoveryContext, Emitter], Awaitable[RecoveryResult]]
 
 
 async def check_snapshot(context, emit):
@@ -20,6 +24,14 @@ async def check_snapshot(context, emit):
     await emit(event_type="snapshot_checked", message="Snapshot decoded. No AI or simulation executed.",
                payload={"version": twin.business.version, "products": len(twin.products),
                         "suppliers": len(twin.suppliers), "orders": len(twin.orders)})
+
+
+def load_context(path, run_id, row):
+    simulation = decode(row)
+    with connect(path) as db:
+        pair = load_pair(db, str(simulation.id))
+    return RecoveryContext(run_id=run_id, simulation=simulation,
+                           baseline=pair.baseline, disrupted=pair.disrupted)
 
 
 class Jobs:
@@ -73,7 +85,7 @@ class Jobs:
         # Cancellation may commit after claim() but before the task is installed.
         if not await asyncio.to_thread(runs.is_running, self.path, run_id):
             return
-        context = RecoveryContext(run_id=run_id, simulation=await asyncio.to_thread(decode, row))
+        context = await asyncio.to_thread(load_context, self.path, run_id, row)
 
         async def emit(**fields):
             event = Progress(**fields)
@@ -83,19 +95,24 @@ class Jobs:
                 raise asyncio.CancelledError
             self.notify()
 
-        handler = check_snapshot if mode == "check" else self.runner
+        report = None
         async with asyncio.timeout(self.settings.job_timeout_seconds) as deadline:
-            await handler(context, emit)
+            if mode == "check":
+                await check_snapshot(context, emit)
+            else:
+                output = await self.runner(context.model_copy(deep=True), emit)
+                report = await asyncio.to_thread(evaluate, context, output)
         if deadline.expired():
             raise TimeoutError
+        return report
 
     async def process(self, row):
         self.active = row["run_id"]
         self.notify()
-        status, code = "completed", None
+        status, code, report = "completed", None, None
         try:
             self.task = asyncio.create_task(self.execute(row), name=f"recovery-{self.active}")
-            await self.task
+            report = await self.task
         except asyncio.CancelledError:
             status, code = "failed", "INTERRUPTED"
         except TimeoutError:
@@ -110,8 +127,12 @@ class Jobs:
         # A cancellation that already committed wins over any late completion.
         while True:
             try:
-                await asyncio.to_thread(runs.finish, self.path, self.active, status, code)
+                await asyncio.to_thread(runs.finish, self.path, self.active, status, code, report)
                 break
+            except (sqlite3.IntegrityError, ValueError, OverflowError):
+                # A conflicting strategy UUID or malformed report rolled back in full.
+                logger.error("Invalid recovery output for run_id=%s", self.active)
+                status, code, report = "failed", "RUN_FAILED", None
             except sqlite3.OperationalError:
                 logger.error("Failed to persist terminal status for run_id=%s", self.active)
                 if self.stopping:

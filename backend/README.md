@@ -59,7 +59,7 @@ All endpoints below use /api/v1 and the same authenticated session as business C
 
 | Method and path | Behavior |
 | --- | --- |
-| POST /simulations/{simulation_id}/recovery-runs | Returns 202 with run_id, status and events_url. The default live mode needs an injected handler. |
+| POST /simulations/{simulation_id}/recovery-runs | Returns 202 with run_id, status and events_url. Live mode requires a configured runner (503 if missing) and saved baseline and disruption results (409 if missing). |
 | GET /recovery-runs/{run_id} | Poll for status, last_sequence, iteration_count and failure details. |
 | GET /recovery-runs/{run_id}/events | Receive server-sent events in sequence order. |
 | POST /recovery-runs/{run_id}/cancel | Cancel an active or queued run. A terminal run returns 409. |
@@ -89,7 +89,12 @@ The backend permits up to three streams per workspace and 32 total. Disconnectin
 
 ### Teammate integration
 
-Pass an async adapter as `create_app(settings, runner=adapter)` in backend/main.py when the orchestration module is available. The signature is `async def adapter(context: RecoveryContext, emit) -> None`. The context includes run_id and the saved Simulation with business snapshot and disruption. The adapter owns obtaining any required engine results and storing final outputs before returning. The worker does not interpret a return value as a strategy or result.
+Register the orchestrator with `create_app(settings, runner=adapter)` in backend/main.py. The default app has no live runner. The signature is `async def adapter(context: RecoveryContext, emit) -> RecoveryResult`. Import RecoveryContext from schemas.recovery and RecoveryResult from schemas.strategy. See tests/test_strategies.py for a working test adapter.
+
+- Read `context.run_id`, `context.simulation`, `context.baseline` and `context.disrupted`. Live runs receive both saved results. Use the frozen `context.simulation.business_snapshot` and `context.simulation.disruption` for all evaluations.
+- Return a RecoveryResult with matching run_id and simulation_id, iteration_count (up to three, at least the number of iteration_started events), and candidates across all iterations. Give each strategy a fresh UUID across runs. Each candidate carries its typed strategy and simulator result. The backend independently simulates each strategy and computes final feasibility, ranking, outcome and best_strategy_id.
+- Raise provider or integration errors. Returning None fails the job. For a genuine search with no candidates, return outcome `infeasible` with an explanation in unmet_objectives.
+- The backend writes candidates, daily results, run summary and terminal event in a single SQLite transaction. A cancelled or failed run publishes no candidates. The adapter should never write database rows or lifecycle events.
 
 Call `await emit(event_type="tool_completed", agent_name="procurement", message="Checked supplier capacity", payload={"count": 2})` for public progress. See schemas/recovery.py for accepted event names. Never include secrets, private reasoning or raw provider responses. The service owns lifecycle events, IDs and timestamps. Each progress payload is limited to 8 KiB of serialized JSON. The fourth iteration_started event fails the run.
 
@@ -106,7 +111,7 @@ All paths below follow /api/v1/simulations/{simulation_id}. Both POST requests u
 | POST /baseline | Evaluate normal operations and persist the SimulationResult. |
 | POST /disruption | Require a baseline and saved disruption, then evaluate without recovery. |
 | GET /results | Return baseline and disrupted, each null until evaluated. |
-| GET /comparison | Return both results and the frozen version. Recovery remains null until agent results are integrated. |
+| GET /comparison | Return both results and the frozen version. Includes the latest completed live recovery or null. Supply `?run_id=UUID` for a specific run belonging to the scenario. |
 
 A successful baseline locks the draft. To change the business inputs or disruption, save a new scenario. Reruns replace only the corresponding result. Snapshots support multiple suppliers, materials, products, factories, warehouses, customer orders and connections. Each factory makes its configured product. Each product needs a factory and a bill of materials. A 422 includes structured engine issues and leaves prior results unchanged. A 409 indicates a missing prerequisite, concurrent edit or active run. A 429 indicates the single execution slot is occupied. Retry after the indicated delay.
 
@@ -139,3 +144,17 @@ To combine events through the API, include `additional` on the usual disruption 
   }
 }
 ```
+
+### Recovery and approval endpoints
+
+All paths below use the authenticated `/api/v1` prefix. Startup automatically upgrades SQLite to version 3.
+
+| Request | Response |
+| --- | --- |
+| GET /recovery-runs/{run_id}/strategies | Candidate array in rank order followed by infeasible entries. Empty before publication and for check runs. |
+| GET /strategies/{strategy_id} | Candidate including the engine result and validation issues. Unknown or inaccessible IDs return 404. |
+| POST /simulations/{simulation_id}/apply-strategy | Send `{"strategy_id":"<uuid>","confirmed":true}` and receive the updated Simulation. |
+
+Approval records a simulated selection only. It leaves the business, snapshot, baseline and disrupted results unchanged. Repeating the same approval returns the existing selection. A different feasible candidate from a completed live run on this scenario may be explicitly selected. Invalid confirmation or an ineligible strategy returns 422. An active run blocks selection changes with 409. Comparison reports the chosen strategy separately from the highest-ranked improving candidate. The latter is null for infeasible or non-improving searches.
+
+Run `python -m pytest -q tests/test_strategies.py` to exercise persistence, ranking, approval and failure handling locally with temporary databases and no provider calls.

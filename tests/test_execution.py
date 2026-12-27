@@ -21,7 +21,11 @@ def register(client, name):
 
 @pytest.fixture
 def furniture(client):
-    register(client, "owner")
+    return make_furniture(client, "owner")
+
+
+def make_furniture(client, name):
+    register(client, name)
     biz = create(client, API + "/businesses", name="Synthetic chairs", horizon_days=7,
                  emergency_budget_minor=6500000)
     base = API + "/businesses/" + biz["id"]

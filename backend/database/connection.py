@@ -21,5 +21,8 @@ def initialize(path):
             version = 1
         if version == 1:
             db.executescript(Path(__file__).with_name("auth_v2.sql").read_text())
-        elif version != 2:
+            version = 2
+        if version == 2:
+            db.executescript(Path(__file__).with_name("recovery_v3.sql").read_text())
+        elif version != 3:
             raise RuntimeError("Unsupported database version")
